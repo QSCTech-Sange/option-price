@@ -107,3 +107,8 @@ while MC stands for Monte Carlo and BT stands for Binomial Tree.
 The iteration has a default value. Note that the larger the value, the slower and more precise the price.
 
 Default value is a balance of speed and accuracy.
+
+For American calls with a positive dividend yield, the default method uses
+the binomial tree to allow early exercise. In this case, `iteration` is the
+number of tree steps. The terminal-only Monte Carlo method raises a
+`ValueError` for these calls. Use `method="BT"` instead.

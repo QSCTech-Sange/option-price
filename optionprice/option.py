@@ -54,6 +54,13 @@ class Option:
     :return price
     """
     def getPrice(self,method="BSM",iteration = 5000):
+        if not self.european and self.kind == 1 and self.dv > 0:
+            # Dividends can make exercise before expiry optimal.
+            if method.upper() in ("BSM", "B-S-M"):
+                method = "BT"
+            elif method.upper() in ("MC", "MONTE CARLO"):
+                raise ValueError("Monte Carlo only simulates expiry. Use BT for early exercise.")
+
         if method.upper() == "BSM" or method.upper() == "B-S-M":
             if self.european or self.kind == 1:
                 d_1 = (np.log(self.s0 / self.k) + (
@@ -72,32 +79,28 @@ class Option:
                 return np.average(st) * np.exp(-self.r * self.t)
 
 
-        elif method.upper() == "BT" or method.upper() == "Binomial Tree":
+        elif method.upper() in ("BT", "BINOMIAL TREE"):
+            if self.t == 0:
+                return max(self.kind * (self.s0 - self.k), 0)
             delta = self.t / iteration
+            if self.sigma == 0:
+                times = np.linspace(0, self.t, iteration + 1) if not self.european else self.t
+                value = self.s0 * np.exp(-self.dv * times) - self.k * np.exp(-self.r * times)
+                return max(0, np.max(self.kind * value))
             u = np.exp(self.sigma * np.sqrt(delta))
             d = 1 / u
             p = (np.exp((self.r - self.dv) * delta) - d) / (u - d)
             
-            tree = np.arange(0,iteration * 2 + 2,2,dtype=np.float)
-            tree[iteration//2 + 1:] = tree[:(iteration+1)//2][::-1]
-            np.multiply(tree,-1,out=tree)
-            np.add(tree,iteration,out=tree)
-            np.power(u,tree[:iteration//2],out=tree[:iteration//2])
-            np.power(d,tree[iteration//2:],out=tree[iteration//2:])
-            np.maximum((self.s0 * tree - self.k) * self.kind,0,out=tree)
+            # At level n the exponents are n, n-2, ..., -n, including odd n.
+            spots = self.s0 * np.power(u, np.arange(iteration, -iteration - 1, -1))
+            exercise = np.maximum((spots - self.k) * self.kind, 0)
+            tree = exercise[::2]
+            discount = np.exp(-self.r * delta)
 
-            for j in range(iteration):
-                newtree = tree[:-1] * p + tree[1:] * (1 - p)
-                newtree = newtree * np.exp(-self.r * delta)
+            for step in range(1, iteration + 1):
+                tree = discount * (tree[:-1] * p + tree[1:] * (1 - p))
                 if not self.european:
-                    compare = np.abs(iteration - j - 1 - np.arange(tree.size - 1) * 2).astype(np.float)
-                    np.power(u,compare[:len(compare)//2],out=compare[:len(compare)//2])
-                    np.power(d,compare[len(compare)//2:],out=compare[len(compare)//2:])
-                    np.multiply(self.s0,compare,out=compare)
-                    np.subtract(compare,self.k,out=compare)
-                    np.multiply(compare,self.kind,out=compare)
-                    np.maximum(newtree, compare,out=newtree)
-                tree = newtree
+                    np.maximum(tree, exercise[step:-step:2], out=tree)
 
             return tree[0]
 
