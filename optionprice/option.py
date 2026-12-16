@@ -1,5 +1,17 @@
+from datetime import datetime
+
 import scipy.stats as sps
 import numpy as np
+
+def _as_day(value):
+    try:
+        return np.datetime64(value, 'D')
+    except ValueError:
+        if not isinstance(value, str):
+            raise
+        # The examples also use dates without leading zeros.
+        return np.datetime64(datetime.strptime(value, '%Y-%m-%d').date(), 'D')
+
 
 class Option:
 
@@ -43,8 +55,8 @@ class Option:
         self.sigma = sigma
         self.r = r 
         self.dv = dv
-        self.start = np.datetime64(start,'D') if start else np.datetime64('today', 'D') 
-        self.end = np.datetime64(end,'D') if end else np.datetime64('today', 'D') + np.timedelta64(t,'D')
+        self.start = _as_day(start) if start else np.datetime64('today', 'D')
+        self.end = _as_day(end) if end else np.datetime64('today', 'D') + np.timedelta64(t,'D')
         self.t = (self.end - self.start).astype(int) / 365
 
     """
